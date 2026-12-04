@@ -1,0 +1,121 @@
+# The package's tests against an Aether built from source.
+#
+#   test    every push and PR: Linux (gcc) and macOS (clang, LibreSSL's
+#           openssl for the OAEP-SHA1 interop), `ae fmt --check`, then
+#           tests/run.sh. Aether at AETHER_REF.
+#   asan    the same tests built with -fsanitize=address on Linux: this is
+#           byte-level crypto, where an out-of-bounds read is the likely bug.
+#   canary  weekly (and by hand) against aether's main, so a std change that
+#           breaks this package shows before a release ships it.
+#
+# AETHER_REF is the branch carrying the std side of the split
+# (aether-lang-dev/aether#3976: rsa.modulus, the legacy modules gone from
+# std) until it is merged; then `main`, and once a release has it, that
+# release's tag.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      aether_ref:
+        description: aether ref to build (branch, tag or SHA)
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  AETHER_REF: ${{ github.event.inputs.aether_ref || 'feat/tls13-mlkem1024-groups' }}
+
+jobs:
+  test:
+    if: github.event_name != 'schedule'
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux / gcc
+            os: ubuntu-latest
+            cc: gcc
+          - name: macOS / clang
+            os: macos-latest
+            cc: clang
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pkg
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aether-lang-dev/aether
+          ref: ${{ env.AETHER_REF }}
+          path: aether
+          persist-credentials: false
+      - name: Build Aether
+        run: make -C aether -j4 CC=${{ matrix.cc }} compiler ae stdlib
+      - name: ae fmt --check
+        working-directory: pkg
+        run: AETHER_HOME="$GITHUB_WORKSPACE/aether" ../aether/build/ae fmt --check extra tests
+      - name: Tests
+        working-directory: pkg
+        run: AETHER_HOME="$GITHUB_WORKSPACE/aether" AE="$GITHUB_WORKSPACE/aether/build/ae" sh tests/run.sh
+
+  asan:
+    if: github.event_name != 'schedule'
+    name: Linux / ASan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pkg
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aether-lang-dev/aether
+          ref: ${{ env.AETHER_REF }}
+          path: aether
+          persist-credentials: false
+      - name: Build Aether
+        run: make -C aether -j4 compiler ae stdlib
+      - name: Tests under AddressSanitizer
+        working-directory: pkg
+        env:
+          AE_CC: cc -fsanitize=address -fno-omit-frame-pointer
+          # strict_string_checks: a string function reading past a length-
+          # bounded buffer is caught, not only one reading past an allocation.
+          # Leaks are not this lane's question.
+          ASAN_OPTIONS: strict_string_checks=1:detect_leaks=0:abort_on_error=1
+        run: AETHER_HOME="$GITHUB_WORKSPACE/aether" AE="$GITHUB_WORKSPACE/aether/build/ae" sh tests/run.sh
+
+  canary:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    name: Canary / aether main
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: pkg
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: aether-lang-dev/aether
+          ref: main
+          path: aether
+          persist-credentials: false
+      - name: Build Aether
+        run: make -C aether -j4 compiler ae stdlib
+      - name: Tests
+        working-directory: pkg
+        run: AETHER_HOME="$GITHUB_WORKSPACE/aether" AE="$GITHUB_WORKSPACE/aether/build/ae" sh tests/run.sh
