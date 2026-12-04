@@ -8,10 +8,10 @@
 #   canary  weekly (and by hand) against aether's main, so a std change that
 #           breaks this package shows before a release ships it.
 #
-# AETHER_REF is the branch carrying the std side of the split
+# AETHER_REF is aether's main, which has the std side of the split
 # (aether-lang-dev/aether#3976: rsa.modulus, the legacy modules gone from
-# std) until it is merged; then `main`, and once a release has it, that
-# release's tag.
+# std); once a release has it, that release's tag, the oldest Aether this
+# package supports.
 
 name: CI
 
@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 env:
-  AETHER_REF: ${{ github.event.inputs.aether_ref || 'feat/tls13-mlkem1024-groups' }}
+  AETHER_REF: ${{ github.event.inputs.aether_ref || 'main' }}
 
 jobs:
   test:
