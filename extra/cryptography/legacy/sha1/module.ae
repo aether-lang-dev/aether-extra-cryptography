@@ -11,9 +11,6 @@ import std.bits
 import std.bytes
 import std.mem
 
-extern malloc(size: int) -> ptr
-extern free(p: ptr)
-extern string_char_at_n(str: string, known_length: int, index: int) -> int
 
 exports(
     new, update, final_hex, final_bytes, free_ctx,
@@ -180,7 +177,7 @@ process_block(c: *Sha1Ctx) {
 }
 
 new() -> {
-    ctx = malloc(sizeof(Sha1Ctx)) as *Sha1Ctx
+    ctx = heap.new(Sha1Ctx)
     if ctx == null {
         return null, "allocation failed"
     }
@@ -263,7 +260,7 @@ final_bytes(ctx: ptr) -> ptr {
     s = bytes.finish(out, 20)
     free_internals(c)
     mem.wipe(ctx, sizeof(Sha1Ctx))
-    free(ctx)
+    heap.free(ctx as *Sha1Ctx)
     res = bytes.new(20)
     bytes.copy_from_string(res, 0, s, 20)
     return res
@@ -294,7 +291,7 @@ final_hex(ctx: ptr) -> string {
     s = bytes.finish(hexbuf, 40)
     free_internals(c)
     mem.wipe(ctx, sizeof(Sha1Ctx))
-    free(ctx)
+    heap.free(ctx as *Sha1Ctx)
     return s
 }
 
@@ -305,7 +302,7 @@ free_ctx(ctx: ptr) {
     c = ctx as *Sha1Ctx
     free_internals(c)
     mem.wipe(ctx, sizeof(Sha1Ctx))
-    free(ctx)
+    heap.free(ctx as *Sha1Ctx)
 }
 
 sha1_hex(data: byte[]) -> string {

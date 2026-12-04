@@ -31,9 +31,6 @@ import std.bits
 import std.bytes
 import std.mem
 
-extern malloc(size: int) -> ptr
-extern free(p: ptr)
-extern string_char_at_n(str: string, known_length: int, index: int) -> int
 
 exports(
     new, update, final_hex, final_bytes, free_ctx,
@@ -305,7 +302,7 @@ process_block(ctx: *Rmd160Ctx) {
 // Create a streaming RIPEMD-160 context. Returns (ctx, "") on success,
 // (null, error) on allocation failure.
 new() -> {
-    ctx = malloc(sizeof(Rmd160Ctx)) as *Rmd160Ctx
+    ctx = heap.new(Rmd160Ctx)
     if ctx == null {
         return null, "allocation failed"
     }
@@ -421,7 +418,7 @@ final_bytes(ctx: ptr) -> ptr {
     s = bytes.finish(out, 20)
     free_internals(c)
     mem.wipe(ctx, sizeof(Rmd160Ctx))
-    free(ctx)
+    heap.free(ctx as *Rmd160Ctx)
     res = bytes.new(20)
     bytes.copy_from_string(res, 0, s, 20)
     return res
@@ -453,7 +450,7 @@ final_hex(ctx: ptr) -> string {
     s = bytes.finish(hexbuf, 40)
     free_internals(c)
     mem.wipe(ctx, sizeof(Rmd160Ctx))
-    free(ctx)
+    heap.free(ctx as *Rmd160Ctx)
     return s
 }
 
@@ -467,7 +464,7 @@ free_ctx(ctx: ptr) {
     c = ctx as *Rmd160Ctx
     free_internals(c)
     mem.wipe(ctx, sizeof(Rmd160Ctx))
-    free(ctx)
+    heap.free(ctx as *Rmd160Ctx)
 }
 
 // ---- One-shot wrappers ----

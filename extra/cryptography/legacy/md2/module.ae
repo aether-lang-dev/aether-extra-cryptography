@@ -20,9 +20,6 @@
 import std.bytes
 import std.mem
 
-extern malloc(size: int) -> ptr
-extern free(p: ptr)
-extern string_char_at_n(str: string, known_length: int, index: int) -> int
 
 exports(
     new, update, final_hex, final_bytes, free_ctx,
@@ -109,7 +106,7 @@ transform(c: *Md2Ctx, block: ptr) {
 // Create a new MD2 streaming context. Returns (ctx, "") on success, or
 // (null, error) on allocation failure.
 new() -> {
-    ctx = malloc(sizeof(Md2Ctx)) as *Md2Ctx
+    ctx = heap.new(Md2Ctx)
     if ctx == null {
         return null, "allocation failed"
     }
@@ -198,7 +195,7 @@ final_bytes(ctx: ptr) -> ptr {
     s = bytes.finish(out, 16)
     free_internals(c)
     mem.wipe(ctx, sizeof(Md2Ctx))
-    free(ctx)
+    heap.free(ctx as *Md2Ctx)
     res = bytes.new(16)
     bytes.copy_from_string(res, 0, s, 16)
     return res
@@ -231,7 +228,7 @@ final_hex(ctx: ptr) -> string {
     s = bytes.finish(hexbuf, 32)
     free_internals(c)
     mem.wipe(ctx, sizeof(Md2Ctx))
-    free(ctx)
+    heap.free(ctx as *Md2Ctx)
     return s
 }
 
@@ -245,7 +242,7 @@ free_ctx(ctx: ptr) {
     c = ctx as *Md2Ctx
     free_internals(c)
     mem.wipe(ctx, sizeof(Md2Ctx))
-    free(ctx)
+    heap.free(ctx as *Md2Ctx)
 }
 
 // ---- One-shot wrappers ----

@@ -58,8 +58,6 @@ exports(
     pkcs7_pad, pkcs7_unpad
 )
 
-extern malloc(size: int) -> ptr
-@extern("free") libc_free(p: ptr)
 
 block_size() -> int { return 8 }
 
@@ -433,7 +431,7 @@ new_ctx(key: byte[], encrypt: int) -> ptr {
     k3_off = 16
     if keylen != 24 { k3_off = 0 }
 
-    c = malloc(sizeof(Des3Ctx)) as *Des3Ctx
+    c = heap.new(Des3Ctx)
     if encrypt == 1 {
         // E_K1 then E(dir K2) then E_K3  → DesFunc(k1), DesFunc(k2), DesFunc(k3)
         generate_working_key(c.wk1, fe, key, 0)
@@ -457,7 +455,7 @@ new_decryptor(key: byte[]) -> ptr {
 free(ctx: @frees ptr) {
     if ctx == null { return }
     mem.wipe(ctx, sizeof(Des3Ctx))
-    libc_free(ctx)
+    heap.free(ctx as *Des3Ctx)
 }
 
 // ---- single block (8 bytes) ----

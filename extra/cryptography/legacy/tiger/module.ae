@@ -33,9 +33,6 @@ import std.bits
 import std.bytes
 import std.mem
 
-extern malloc(size: int) -> ptr
-extern free(p: ptr)
-extern string_char_at_n(str: string, known_length: int, index: int) -> int
 
 exports(
     new, update, final_hex, final_bytes, free_ctx,
@@ -451,7 +448,7 @@ feed_byte(t: *TigerCtx, b: int) {
 }
 
 new() -> {
-    ctx = malloc(sizeof(TigerCtx)) as *TigerCtx
+    ctx = heap.new(TigerCtx)
     if ctx == null {
         return null, "allocation failed"
     }
@@ -526,7 +523,7 @@ final_bytes(ctx: ptr) -> ptr {
     s = bytes.finish(out, 24)
     free_internals(t)
     mem.wipe(ctx, sizeof(TigerCtx))
-    free(ctx)
+    heap.free(ctx as *TigerCtx)
     res = bytes.new(24)
     bytes.copy_from_string(res, 0, s, 24)
     return res
@@ -559,7 +556,7 @@ final_hex(ctx: ptr) -> string {
     s = bytes.finish(hexbuf, 48)
     free_internals(t)
     mem.wipe(ctx, sizeof(TigerCtx))
-    free(ctx)
+    heap.free(ctx as *TigerCtx)
     return s
 }
 
@@ -573,7 +570,7 @@ free_ctx(ctx: ptr) {
     t = ctx as *TigerCtx
     free_internals(t)
     mem.wipe(ctx, sizeof(TigerCtx))
-    free(ctx)
+    heap.free(ctx as *TigerCtx)
 }
 
 tiger_hex(data: byte[]) -> string {

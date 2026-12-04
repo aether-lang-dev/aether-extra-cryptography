@@ -45,6 +45,12 @@ The path carries the status: an algorithm found weaker later moves into
 | `extra.cryptography.legacy.rsa_oaep_sha1` | RSAES-OAEP with SHA-1 and MGF1-SHA1 | MySQL's `caching_sha2_password` |
 | `extra.cryptography.legacy.digest` | the above hashes by name, in std's old shapes | code moving off `std.cryptography.sha1_hex` and kin |
 
+Every module but `rsa_oaep_sha1` compiles as an `--emit=lib` library with no
+capability granted (no `extern`, no `fs`/`net`/`os`), so a build that compiles
+modules as libraries, as aeb's does, grants nothing to use one.
+`rsa_oaep_sha1` needs `fs`, only because std's `rsa` imports
+`std.cryptography`, which imports `std.fs`.
+
 Every hash module has the same surface, `new` / `update` / `final_hex` /
 `final_bytes` / `free_ctx` for a stream and `hex(data)` / `bytes(data)` (also
 spelt `<name>_hex` / `<name>_bytes`) for one call. All of it is pure Aether, with

@@ -25,9 +25,6 @@ import std.bits
 import std.bytes
 import std.mem
 
-extern malloc(size: int) -> ptr
-extern free(p: ptr)
-extern string_char_at_n(str: string, known_length: int, index: int) -> int
 
 exports(
     new, update, final_hex, final_bytes, free_ctx,
@@ -262,7 +259,7 @@ process_block(ctx: *Rmd128Ctx) {
 }
 
 new() -> {
-    ctx = malloc(sizeof(Rmd128Ctx)) as *Rmd128Ctx
+    ctx = heap.new(Rmd128Ctx)
     if ctx == null {
         return null, "allocation failed"
     }
@@ -369,7 +366,7 @@ final_bytes(ctx: ptr) -> ptr {
     s = bytes.finish(out, 16)
     free_internals(c)
     mem.wipe(ctx, sizeof(Rmd128Ctx))
-    free(ctx)
+    heap.free(ctx as *Rmd128Ctx)
     res = bytes.new(16)
     bytes.copy_from_string(res, 0, s, 16)
     return res
@@ -402,7 +399,7 @@ final_hex(ctx: ptr) -> string {
     s = bytes.finish(hexbuf, 32)
     free_internals(c)
     mem.wipe(ctx, sizeof(Rmd128Ctx))
-    free(ctx)
+    heap.free(ctx as *Rmd128Ctx)
     return s
 }
 
@@ -416,7 +413,7 @@ free_ctx(ctx: ptr) {
     c = ctx as *Rmd128Ctx
     free_internals(c)
     mem.wipe(ctx, sizeof(Rmd128Ctx))
-    free(ctx)
+    heap.free(ctx as *Rmd128Ctx)
 }
 
 ripemd128_hex(data: byte[]) -> string {

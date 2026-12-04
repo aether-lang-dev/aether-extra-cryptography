@@ -35,9 +35,6 @@ import std.bits
 import std.bytes
 import std.mem
 
-extern malloc(size: int) -> ptr
-extern free(p: ptr)
-extern string_char_at_n(str: string, known_length: int, index: int) -> int
 
 exports(
     new, update, final_hex, final_bytes, free_ctx,
@@ -249,7 +246,7 @@ push_byte(c: *WpCtx, b: int) {
 }
 
 new() -> {
-    ctx = malloc(sizeof(WpCtx)) as *WpCtx
+    ctx = heap.new(WpCtx)
     if ctx == null {
         return null, "allocation failed"
     }
@@ -364,7 +361,7 @@ final_bytes(ctx: ptr) -> ptr {
     s = bytes.finish(out, 64)
     free_internals(c)
     mem.wipe(ctx, sizeof(WpCtx))
-    free(ctx)
+    heap.free(ctx as *WpCtx)
     res = bytes.new(64)
     bytes.copy_from_string(res, 0, s, 64)
     return res
@@ -397,7 +394,7 @@ final_hex(ctx: ptr) -> string {
     s = bytes.finish(hexbuf, 128)
     free_internals(c)
     mem.wipe(ctx, sizeof(WpCtx))
-    free(ctx)
+    heap.free(ctx as *WpCtx)
     return s
 }
 
@@ -411,7 +408,7 @@ free_ctx(ctx: ptr) {
     c = ctx as *WpCtx
     free_internals(c)
     mem.wipe(ctx, sizeof(WpCtx))
-    free(ctx)
+    heap.free(ctx as *WpCtx)
 }
 
 whirlpool_hex(data: byte[]) -> string {

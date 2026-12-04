@@ -11,9 +11,6 @@ import std.bits
 import std.bytes
 import std.mem
 
-extern malloc(size: int) -> ptr
-extern free(p: ptr)
-extern string_char_at_n(str: string, known_length: int, index: int) -> int
 
 exports(
     new, update, final_hex, final_bytes, free_ctx,
@@ -135,7 +132,7 @@ process_block(c: *Md4Ctx) {
 }
 
 new() -> {
-    ctx = malloc(sizeof(Md4Ctx)) as *Md4Ctx
+    ctx = heap.new(Md4Ctx)
     if ctx == null {
         return null, "allocation failed"
     }
@@ -216,7 +213,7 @@ final_bytes(ctx: ptr) -> ptr {
     s = bytes.finish(out, 16)
     free_internals(c)
     mem.wipe(ctx, sizeof(Md4Ctx))
-    free(ctx)
+    heap.free(ctx as *Md4Ctx)
     res = bytes.new(16)
     bytes.copy_from_string(res, 0, s, 16)
     return res
@@ -247,7 +244,7 @@ final_hex(ctx: ptr) -> string {
     s = bytes.finish(hexbuf, 32)
     free_internals(c)
     mem.wipe(ctx, sizeof(Md4Ctx))
-    free(ctx)
+    heap.free(ctx as *Md4Ctx)
     return s
 }
 
@@ -258,7 +255,7 @@ free_ctx(ctx: ptr) {
     c = ctx as *Md4Ctx
     free_internals(c)
     mem.wipe(ctx, sizeof(Md4Ctx))
-    free(ctx)
+    heap.free(ctx as *Md4Ctx)
 }
 
 md4_hex(data: byte[]) -> string {
