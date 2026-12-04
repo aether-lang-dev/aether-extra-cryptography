@@ -1,0 +1,199 @@
+// MIT License (https://opensource.org/licenses/MIT)
+// Portions copyright (c) 2000-2026 The Legion of the Bouncy Castle Inc. (https://www.bouncycastle.org)
+// Portions copyright (c) 2026 Aether Developers.
+//
+// extra.cryptography.legacy.rsa_oaep_sha1 — RSAES-OAEP (RFC 8017 §7.1) with
+// SHA-1 and MGF1-SHA1, empty label: OpenSSL's RSA_PKCS1_OAEP_PADDING, which
+// MySQL's caching_sha2_password and sha256_password exchanges use to send a
+// password over a plain connection.
+//
+// It was std.cryptography.rsa's encrypt_oaep_hash / decrypt_oaep_hash with
+// "sha1" until SHA-1 left std (NSA PP-26-4956); std keeps OAEP with SHA-256,
+// SHA-384 and SHA-512. The RSA operation is still std's: rsa.raw_encrypt and
+// rsa.raw_decrypt (constant time, blinded), on a key from
+// rsa.key_from_pkcs1_der or rsa.key_from_components.
+//
+// Import with:  import extra.cryptography.legacy.rsa_oaep_sha1
+//
+//   rsa_oaep_sha1.encrypt(k, msg, seed) -> ptr            // k-byte ciphertext, or null
+//   rsa_oaep_sha1.decrypt(k, ct) -> (ptr, string)         // (plaintext, "") or (null, why)
+
+import std.bytes
+import std.cryptography.ct
+import std.cryptography.rsa
+import extra.cryptography.legacy.sha1
+
+exports(encrypt, decrypt)
+
+const HLEN = 20
+
+fn xor_into(dst: ptr, src: ptr, n: int) {
+    i = 0
+    while i < n {
+        bytes.set(dst, i, (bytes.get(dst, i) ^ bytes.get(src, i)) & 0xFF)
+        i = i + 1
+    }
+}
+
+// MGF1-SHA1 (RFC 8017 B.2.1) over `seed`, `mask_len` bytes (fresh).
+fn mgf1(seed: ptr, seed_len: int, mask_len: int) -> ptr {
+    out = bytes.new(mask_len)
+    produced = 0
+    counter = 0
+    while produced < mask_len {
+        inb = bytes.new(seed_len + 4)
+        bytes.copy_from_bytes(inb, 0, seed, 0, seed_len)
+        bytes.set(inb, seed_len + 0, (counter >> 24) & 0xFF)
+        bytes.set(inb, seed_len + 1, (counter >> 16) & 0xFF)
+        bytes.set(inb, seed_len + 2, (counter >> 8) & 0xFF)
+        bytes.set(inb, seed_len + 3, counter & 0xFF)
+        h = sha1.bytes(bytes.view(inb)[0..seed_len + 4])
+        bytes.wipe_free(inb)
+        take = HLEN
+        if mask_len - produced < take { take = mask_len - produced }
+        bytes.copy_from_bytes(out, produced, h, 0, take)
+        bytes.wipe_free(h)
+        produced = produced + take
+        counter = counter + 1
+    }
+    return out
+}
+
+// Encrypt `msg` with RSAES-OAEP-SHA1 under the public key `k`. `seed` must
+// be at least 20 random bytes (the first 20 are used), caller-supplied so a
+// test can fix it; cryptography.random_buffer(20) is the usual source.
+// Returns the k-byte ciphertext, or null for a message too long
+// (mlen > k - 42) or a short seed.
+encrypt(k: ptr, msg: byte[], seed: ptr) -> ptr {
+    if msg.len < 0 { panic("rsa_oaep_sha1.encrypt: the `msg` slice has no bound (.len -1); give it one, as `(p as byte[])[0..n]`") }
+    int mlen = msg.len
+    klen = rsa.modulus_bytes(k)
+    if seed == null || bytes.length(seed) < HLEN { return null }
+    if mlen > klen - 2 * HLEN - 2 { return null }
+
+    // DB = lHash || PS(0x00..) || 0x01 || M   (k - hLen - 1 bytes)
+    empty = bytes.new(0)
+    lhash = sha1.bytes(bytes.view(empty)[0..0])
+    bytes.wipe_free(empty)
+    dblen = klen - HLEN - 1
+    db = bytes.new(dblen)
+    z = 0
+    while z < dblen { bytes.set(db, z, 0); z = z + 1 }
+    bytes.copy_from_bytes(db, 0, lhash, 0, HLEN)
+    bytes.wipe_free(lhash)
+    sep = dblen - mlen - 1
+    bytes.set(db, sep, 0x01)
+    if mlen > 0 { bytes.copy_from_slice(db, sep + 1, msg[0..mlen]) }
+
+    // maskedDB = DB ^ MGF1(seed); maskedSeed = seed ^ MGF1(maskedDB)
+    dbmask = mgf1(seed, HLEN, dblen)
+    xor_into(db, dbmask, dblen)
+    bytes.wipe_free(dbmask)
+    seedmask = mgf1(db, dblen, HLEN)
+    mseed = bytes.new(HLEN)
+    bytes.copy_from_bytes(mseed, 0, seed, 0, HLEN)
+    xor_into(mseed, seedmask, HLEN)
+    bytes.wipe_free(seedmask)
+
+    // EM = 0x00 || maskedSeed || maskedDB
+    em = bytes.new(klen)
+    bytes.set(em, 0, 0)
+    bytes.copy_from_bytes(em, 1, mseed, 0, HLEN)
+    bytes.copy_from_bytes(em, 1 + HLEN, db, 0, dblen)
+    bytes.wipe_free(mseed)
+    bytes.wipe_free(db)
+    out = rsa.raw_encrypt(k, em)
+    bytes.wipe_free(em)
+    return out
+}
+
+// 1 when the k-byte `c` is below the modulus, as a ciphertext must be.
+// The ciphertext is public, so an ordinary comparison.
+fn below_modulus(k: ptr, c: ptr, klen: int) -> int {
+    n = rsa.modulus(k)
+    i = 0
+    while i < klen {
+        a = bytes.get(c, i) & 0xFF
+        b = bytes.get(n, i) & 0xFF
+        if a != b {
+            bytes.free(n)
+            if a < b { return 1 }
+            return 0
+        }
+        i = i + 1
+    }
+    bytes.free(n)
+    return 0
+}
+
+// Decrypt an OAEP-SHA1 ciphertext (k bytes) with the private key `k`.
+// Returns (plaintext, "") or (null, why). Every padding check reads the
+// whole block and folds into one mask, as std's OAEP does (Manger's attack
+// needs only to tell the leading-byte check from the others); only the
+// verdict and the message length are declassified.
+decrypt(k: ptr, ct_bytes: ptr) -> (ptr, string) {
+    klen = rsa.modulus_bytes(k)
+    if ct_bytes == null || bytes.length(ct_bytes) != klen { return null, "ciphertext length mismatch" }
+    if below_modulus(k, ct_bytes, klen) != 1 { return null, "ciphertext out of range" }
+    if klen < 2 * HLEN + 2 { return null, "modulus too small for OAEP" }
+    em = rsa.raw_decrypt(k, ct_bytes)
+    if em == null { return null, "rsa: not a private key, or no randomness for blinding" }
+
+    empty = bytes.new(0)
+    lhash = sha1.bytes(bytes.view(empty)[0..0])
+    bytes.wipe_free(empty)
+
+    int good = ct.eq(bytes.get(em, 0) & 0xFF, 0)
+    dblen = klen - HLEN - 1
+    mseed = bytes.new(HLEN)
+    bytes.copy_from_bytes(mseed, 0, em, 1, HLEN)
+    db = bytes.new(dblen)
+    bytes.copy_from_bytes(db, 0, em, 1 + HLEN, dblen)
+
+    seedmask = mgf1(db, dblen, HLEN)
+    xor_into(mseed, seedmask, HLEN)
+    bytes.wipe_free(seedmask)
+    dbmask = mgf1(mseed, HLEN, dblen)
+    xor_into(db, dbmask, dblen)
+    bytes.wipe_free(dbmask)
+
+    int diff = 0
+    int i = 0
+    while i < HLEN {
+        diff = diff | ((bytes.get(db, i) ^ bytes.get(lhash, i)) & 0xFF)
+        i = i + 1
+    }
+    bytes.wipe_free(lhash)
+    good = good & ct.eq(diff, 0)
+
+    int found = 0
+    int sep = 0
+    int stray = 0
+    int j = HLEN
+    while j < dblen {
+        int bv = bytes.get(db, j) & 0xFF
+        int is_one = ct.eq(bv, 0x01)
+        int is_zero = ct.eq(bv, 0x00)
+        int before = 1 - found
+        sep = ct.select(is_one & before, j, sep)
+        stray = stray | (before & (1 - is_one) & (1 - is_zero))
+        found = found | is_one
+        j = j + 1
+    }
+    good = good & found & (1 - stray)
+
+    if ct.declassify(good) != 1 {
+        bytes.wipe_free(em)
+        bytes.wipe_free(mseed)
+        bytes.wipe_free(db)
+        return null, "decryption error"
+    }
+    sep = ct.declassify(sep)
+    mlen = dblen - sep - 1
+    out = bytes.new(mlen)
+    if mlen > 0 { bytes.copy_from_bytes(out, 0, db, sep + 1, mlen) }
+    bytes.wipe_free(em)
+    bytes.wipe_free(mseed)
+    bytes.wipe_free(db)
+    return out, ""
+}

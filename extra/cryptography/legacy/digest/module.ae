@@ -1,0 +1,107 @@
+// MIT License (https://opensource.org/licenses/MIT)
+// Portions copyright (c) 2026 Aether Developers.
+//
+// extra.cryptography.legacy.digest — the legacy one-shot digests by function
+// and by name, in the shapes std.cryptography gave them before MD4, MD5 and
+// SHA-1 left std (NSA PP-26-4956). A caller that wrote
+//
+//   h, err = cryptography.sha1_hex(data)
+//   h, err = cryptography.hash_hex("md5", data)
+//
+// changes its import and the module name, and nothing else:
+//
+//   import extra.cryptography.legacy.digest
+//   h, err = digest.sha1_hex(data)
+//   h, err = digest.hash_hex("md5", data)
+//
+// Pure Aether, over this package's modules; no OpenSSL. By name:
+// "md2", "md4", "md5", "sha1", "ripemd128", "ripemd160", "ripemd256",
+// "ripemd320", "tiger", "whirlpool", in any case. For a modern hash use
+// std.cryptography.
+//
+// Import with:  import extra.cryptography.legacy.digest
+
+import std.bytes
+import std.string
+import extra.cryptography.legacy.md2
+import extra.cryptography.legacy.md4
+import extra.cryptography.legacy.md5
+import extra.cryptography.legacy.sha1
+import extra.cryptography.legacy.ripemd128
+import extra.cryptography.legacy.ripemd160
+import extra.cryptography.legacy.ripemd256
+import extra.cryptography.legacy.ripemd320
+import extra.cryptography.legacy.tiger
+import extra.cryptography.legacy.whirlpool
+
+exports(
+    md4_hex, md5_hex, sha1_hex, md4_bytes, md5_bytes, sha1_bytes,
+    hash_hex, hash_bytes, hash_supported
+)
+
+// The lowercase hex digest of `data` under `algo`, or "" for a name this
+// module does not have.
+fn hex_of(algo: string, data: byte[]) -> string {
+    a = string.to_lower(algo)
+    if a == "md2" { return md2.hex(data) }
+    if a == "md4" { return md4.hex(data) }
+    if a == "md5" { return md5.hex(data) }
+    if a == "sha1" || a == "sha-1" { return sha1.hex(data) }
+    if a == "ripemd128" { return ripemd128.hex(data) }
+    if a == "ripemd160" || a == "rmd160" { return ripemd160.hex(data) }
+    if a == "ripemd256" { return ripemd256.hex(data) }
+    if a == "ripemd320" { return ripemd320.hex(data) }
+    if a == "tiger" { return tiger.hex(data) }
+    if a == "whirlpool" { return whirlpool.hex(data) }
+    return ""
+}
+
+// The raw digest of `data` under `algo` (fresh std.bytes), or null.
+fn bytes_of(algo: string, data: byte[]) -> ptr {
+    a = string.to_lower(algo)
+    if a == "md2" { return md2.bytes(data) }
+    if a == "md4" { return md4.bytes(data) }
+    if a == "md5" { return md5.bytes(data) }
+    if a == "sha1" || a == "sha-1" { return sha1.bytes(data) }
+    if a == "ripemd128" { return ripemd128.bytes(data) }
+    if a == "ripemd160" || a == "rmd160" { return ripemd160.bytes(data) }
+    if a == "ripemd256" { return ripemd256.bytes(data) }
+    if a == "ripemd320" { return ripemd320.bytes(data) }
+    if a == "tiger" { return tiger.bytes(data) }
+    if a == "whirlpool" { return whirlpool.bytes(data) }
+    return null
+}
+
+// 1 when `algo` is one of the names above, else 0.
+hash_supported(algo: string) -> int {
+    empty = bytes.new(0)
+    h = hex_of(algo, bytes.view(empty)[0..0])
+    bytes.free(empty)
+    if string.length(h) > 0 { return 1 }
+    return 0
+}
+
+// (lowercase hex, "") or ("", "unknown algorithm").
+hash_hex(algo: string, data: byte[]) -> (string, string) {
+    if data.len < 0 { panic("digest.hash_hex: the `data` slice has no bound (.len -1); give it one, as `(p as byte[])[0..n]`") }
+    h = hex_of(algo, data)
+    if string.length(h) == 0 { return "", "unknown algorithm" }
+    return h, ""
+}
+
+// (digest as an owned length-preserving string, its length, "") or
+// ("", 0, "unknown algorithm"), std.cryptography.hash_bytes's shape.
+hash_bytes(algo: string, data: byte[]) -> (string, int, string) {
+    if data.len < 0 { panic("digest.hash_bytes: the `data` slice has no bound (.len -1); give it one, as `(p as byte[])[0..n]`") }
+    p = bytes_of(algo, data)
+    if p == null { return "", 0, "unknown algorithm" }
+    n = bytes.length(p)
+    return bytes.finish(p, n), n, ""
+}
+
+md4_hex(data: byte[]) -> (string, string) { return hash_hex("md4", data) }
+md5_hex(data: byte[]) -> (string, string) { return hash_hex("md5", data) }
+sha1_hex(data: byte[]) -> (string, string) { return hash_hex("sha1", data) }
+md4_bytes(data: byte[]) -> (string, int, string) { return hash_bytes("md4", data) }
+md5_bytes(data: byte[]) -> (string, int, string) { return hash_bytes("md5", data) }
+sha1_bytes(data: byte[]) -> (string, int, string) { return hash_bytes("sha1", data) }

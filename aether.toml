@@ -1,0 +1,8 @@
+# aether-extra-cryptography as an Aether package: `ae add
+# github.com/aether-lang-dev/aether-extra-cryptography` puts this repository's
+# root on the consumer's module search path, so
+# `import extra.cryptography.legacy.md5` resolves to
+# extra/cryptography/legacy/md5/module.ae. See README.md.
+[package]
+name = "aether-extra-cryptography"
+modules = "extra"

@@ -1,0 +1,44 @@
+// extra.cryptography.legacy.digest: the one-shots in std.cryptography's old
+// shapes, and every legacy hash by name, against RFC / reference vectors.
+import extra.cryptography.legacy.digest
+import std.string
+import std.io
+
+ck(lbl: string, got: string, want: string) -> int { if got == want { println("ok   ${lbl}"); return 0 } println("FAIL ${lbl}"); println("  got:  ${got}"); println("  want: ${want}"); return 1 }
+
+main() {
+    fails = 0
+    abc = string.bytes("abc")
+
+    h1, e1 = digest.md4_hex(string.bytes(""))
+    fails = fails + ck("md4_hex empty (RFC 1320)", "${h1}${e1}", "31d6cfe0d16ae931b73c59d7e0c089c0")
+    h2, e2 = digest.md5_hex(string.bytes(""))
+    fails = fails + ck("md5_hex empty (RFC 1321)", "${h2}${e2}", "d41d8cd98f00b204e9800998ecf8427e")
+    h3, e3 = digest.sha1_hex(abc)
+    fails = fails + ck("sha1_hex abc (RFC 3174)", "${h3}${e3}", "a9993e364706816aba3e25717850c26c9cd0d89d")
+
+    b1, n1, f1 = digest.sha1_bytes(abc)
+    if n1 == 20 && f1 == "" && string.char_at_n(b1, n1, 0) == 0xa9 && string.char_at_n(b1, n1, 19) == 0x9d { println("ok   sha1_bytes abc: 20 bytes, right ends") } else { println("FAIL sha1_bytes: ${n1} ${f1}"); fails = fails + 1 }
+    b2, n2, f2 = digest.md5_bytes(abc)
+    if n2 == 16 && f2 == "" && string.char_at_n(b2, n2, 0) == 0x90 && string.char_at_n(b2, n2, 15) == 0x72 { println("ok   md5_bytes abc: 16 bytes, right ends") } else { println("FAIL md5_bytes: ${n2} ${f2}"); fails = fails + 1 }
+    b3, n3, f3 = digest.md4_bytes(abc)
+    if n3 == 16 && f3 == "" { println("ok   md4_bytes abc: 16 bytes") } else { println("FAIL md4_bytes: ${n3} ${f3}"); fails = fails + 1 }
+
+    // By name, in any case, every algorithm of the package.
+    x1, _ = digest.hash_hex("SHA1", abc)
+    fails = fails + ck("hash_hex SHA1", x1, "a9993e364706816aba3e25717850c26c9cd0d89d")
+    x2, _ = digest.hash_hex("md2", abc)
+    fails = fails + ck("hash_hex md2 (RFC 1319)", x2, "da853b0d3f88d99b30283a69e6ded6bb")
+    x3, _ = digest.hash_hex("ripemd160", abc)
+    fails = fails + ck("hash_hex ripemd160", x3, "8eb208f7e05d987a9b044a8e98c6b087f15a0bfc")
+    x4, _ = digest.hash_hex("tiger", abc)
+    fails = fails + ck("hash_hex tiger", x4, "2aab1484e8c158f2bfb8c5ff41b57a525129131c957b5f93")
+    x5, x5e = digest.hash_hex("sha256", abc)
+    if x5 == "" && x5e == "unknown algorithm" { println("ok   hash_hex sha256: not a legacy hash, unknown here") } else { println("FAIL hash_hex sha256: [${x5}] [${x5e}]"); fails = fails + 1 }
+    y1, yn, ye = digest.hash_bytes("whirlpool", abc)
+    if yn == 64 && ye == "" { println("ok   hash_bytes whirlpool: 64 bytes") } else { println("FAIL hash_bytes whirlpool: ${yn} ${ye}"); fails = fails + 1 }
+    if digest.hash_supported("RIPEMD320") == 1 && digest.hash_supported("md5") == 1 && digest.hash_supported("sha256") == 0 { println("ok   hash_supported") } else { println("FAIL hash_supported"); fails = fails + 1 }
+
+    if fails == 0 { println("ALL PASS"); return }
+    println("FAILURES"); exit(1)
+}

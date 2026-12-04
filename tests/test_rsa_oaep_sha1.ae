@@ -1,0 +1,73 @@
+// extra.cryptography.legacy.rsa_oaep_sha1 against the RFC 8017 7.1 encoding
+// computed in Python (hashlib.sha1 and pow) on a fixed RSA-1024 key: the
+// vector std.cryptography.rsa's encrypt_oaep_hash(k, "sha1", ...) was held to
+// before OAEP-SHA1 moved here, plus the round trip and the hash being part
+// of the padding.
+import extra.cryptography.legacy.rsa_oaep_sha1
+import std.cryptography.rsa
+import std.bignum
+import std.bytes
+import std.string
+import std.io
+
+hv(c: int) -> int { if c >= 48 { if c <= 57 { return c - 48 } } if c >= 97 { if c <= 102 { return c - 87 } } return 0 }
+// odd-length-safe hex decode (leading implicit zero nibble)
+hb(h: string) -> ptr {
+    n = string.length(h)
+    nb = (n + 1) / 2
+    b = bytes.new(nb)
+    z = 0
+    while z < nb { bytes.set(b, z, 0); z = z + 1 }
+    // process from the right so an odd leading nibble lands in byte 0
+    i = n - 1
+    bi = nb - 1
+    while i >= 0 {
+        lo = hv(string_char_at_n(h, n, i))
+        hi = 0
+        if i - 1 >= 0 { hi = hv(string_char_at_n(h, n, i - 1)) }
+        bytes.set(b, bi, hi * 16 + lo)
+        bi = bi - 1
+        i = i - 2
+    }
+    return b
+}
+bh(b: ptr) -> string { d = "0123456789abcdef"; o = ""; n = bytes.length(b); i = 0; while i < n { v = bytes.get(b, i); o = string.concat(o, string.concat(string.substring(d, (v / 16) & 15, ((v / 16) & 15) + 1), string.substring(d, v & 15, (v & 15) + 1))); i = i + 1 } return o }
+bnhex(h: string) -> ptr { b = hb(h); n = bignum.from_bytes_unsigned(b, bytes.length(b)); bytes.free(b); return n }
+ck(lbl: string, got: string, want: string) -> int { if got == want { println("ok   ${lbl}"); return 0 } println("FAIL ${lbl}"); println("  got:  ${got}"); println("  want: ${want}"); return 1 }
+
+main() {
+    fails = 0
+    n = bnhex("cfc733d3d62af11a935cbba777e3bf08262629284d84095aecf7dfc63efe38dd0680a6972d677ff04cc3d2e7c84cb4463c528ebc87680623db37792f0315447b2a5da8d229afa229af95b5249eba3c4b3ea726f54989b76cca9002ee10a383de28efe84ebc6f5b74e9f201fd1b9543679e4ef022bf728270b9687beb10599d55"); e = bnhex("10001"); d = bnhex("7f6fea75cf31df573172fb15a80ee3a817dde7f87432bb9a2d258af688c45c14145cebd06564c9af9525b641bb34708d738a1f49bab32eb0e74f8ae02ebfe893976a220e1b8df88445fb1e9c2fe4f11fd8c6cd42fef697c22bf3c2dd9dab6333aef9b1cb4dc7dd4c371015f103d36561a5ce65f4ac5055403301a94c920f1401")
+    k = rsa.key_from_components(n, e, d)
+    msg = hb("68656c6c6f206f616570")
+    seed1 = hb("000102030405060708090a0b0c0d0e0f10111213")
+    s1ct = rsa_oaep_sha1.encrypt(k, bytes.view(msg), seed1)
+    fails = fails + ck("oaep sha1 encrypt", bh(s1ct), "9d9cda995f56e2bef48df80373e5ecc20d2442f8f9014f03c063d3f7f5264a169cba33428ff724e32f15cbb801d15fd2644fdb5ff89edecf3085cdb869e954fde9f744e050293e16209aea7119a14495bb9f949ae7af78d72885c3f29bc7aecd587b8ebbd47db6df523d4a6fd1d0e2205c241290e624cc7ba001538aaca821ea")
+    s1pt, s1err = rsa_oaep_sha1.decrypt(k, s1ct)
+    if s1err != "" { println("FAIL oaep sha1 decrypt: ${s1err}"); fails = fails + 1 }
+    fails = fails + ck("oaep sha1 decrypt", bh(s1pt), "68656c6c6f206f616570")
+
+    // The hash is part of the padding: std's SHA-256 ciphertext does not open
+    // as SHA-1, nor this SHA-1 one as SHA-256.
+    seed = hb("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+    ct256 = rsa.encrypt_oaep(k, bytes.view(msg), seed)
+    x1, x1err = rsa_oaep_sha1.decrypt(k, ct256)
+    x2, x2err = rsa.decrypt_oaep(k, s1ct)
+    if x1 == null && x1err == "decryption error" && x2 == null && x2err == "decryption error" { println("ok   oaep hash mismatch refused") } else { println("FAIL oaep hash mismatch: ${x1err} / ${x2err}"); fails = fails + 1 }
+
+    // A short seed, an over-long message, and a ciphertext at or above the
+    // modulus are refused.
+    short = hb("0001020304")
+    too_long = bytes.new(100)
+    bytes.set(too_long, 99, 0)
+    nb = rsa.modulus(k)
+    if rsa_oaep_sha1.encrypt(k, bytes.view(msg), short) == null && rsa_oaep_sha1.encrypt(k, bytes.view(too_long), seed1) == null { println("ok   short seed / long message refused") } else { println("FAIL short seed / long message"); fails = fails + 1 }
+    hi, hierr = rsa_oaep_sha1.decrypt(k, nb)
+    if hi == null && hierr == "ciphertext out of range" { println("ok   ciphertext = n refused") } else { println("FAIL ciphertext = n: ${hierr}"); fails = fails + 1 }
+
+    bytes.free(msg); bytes.free(seed1); bytes.free(s1ct); bytes.free(s1pt); bytes.free(seed); bytes.free(ct256)
+    bytes.free(short); bytes.free(too_long); bytes.free(nb)
+    rsa.key_free(k)
+    if fails == 0 { println("ALL PASS"); return }
+    println("FAILURES"); exit(1)
+}
