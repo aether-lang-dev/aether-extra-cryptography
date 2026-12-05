@@ -8,9 +8,12 @@
 #   canary  weekly (and by hand) against aether's main, so a std change that
 #           breaks this package shows before a release ships it.
 #
-# AETHER_REF is v0.967.0, the first release with the std side of the split
-# (aether-lang-dev/aether#3976: rsa.modulus, the legacy modules gone from
-# std), and so the oldest Aether this package supports.
+# AETHER_REF is the oldest Aether this package supports: v0.967.0. The std
+# side of the split (aether-lang-dev/aether#3976: rsa.modulus, the legacy
+# modules gone from std) shipped in 0.965.0; 0.967.0 is the first where
+# std.cryptography no longer imports std.fs (#3979), so every module here,
+# rsa_oaep_sha1 included, compiles as a library with no capability
+# (tests/test_emit_lib_no_caps.sh).
 
 name: CI
 
