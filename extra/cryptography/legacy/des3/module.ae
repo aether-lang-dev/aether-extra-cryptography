@@ -58,7 +58,6 @@ exports(
     pkcs7_pad, pkcs7_unpad
 )
 
-
 block_size() -> int { return 8 }
 
 // ---- permutation / shift schedule (verbatim from BC DesEngine) ----

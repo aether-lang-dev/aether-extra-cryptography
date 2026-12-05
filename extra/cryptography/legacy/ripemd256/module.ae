@@ -25,7 +25,6 @@ import std.bits
 import std.bytes
 import std.mem
 
-
 exports(
     new, update, final_hex, final_bytes, free_ctx,
     ripemd256_hex, ripemd256_bytes

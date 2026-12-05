@@ -20,7 +20,6 @@
 import std.bytes
 import std.mem
 
-
 exports(
     new, update, final_hex, final_bytes, free_ctx,
     md2_hex, md2_bytes
