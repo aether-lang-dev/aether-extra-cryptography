@@ -44,14 +44,14 @@ tree's `build/ae`; do not mix one's compiler with another's headers.
 
 ## The Aether floor
 
-`.github/workflows/ci.yml`'s `AETHER_REF` is the oldest Aether this package
-supports, and its comment says why. Move it only for a stated reason (a std
-change this package needs or relies on), never just to track the newest
+`.github/workflows/ci.yml`'s `AETHER_REF` is the release CI builds and the
+oldest Aether this package supports: the package tracks the current Aether
+release and supports nothing older (since 2026-12-12). Move it with each
 release, and update the README's statement of the minimum with it. The weekly
 canary job builds Aether's `main`, so a std change that breaks this package
 shows before a release ships it.
 
-Today the floor is v0.967.0 (CI builds v0.984.0): 0.965.0 carried the split itself (#3976), and 0.967.0 is
+Today the floor is v0.984.0. History: 0.965.0 carried the split itself (#3976), and 0.967.0 is
 the first where `std.cryptography` no longer imports `std.fs` (#3979), which is
 what lets `rsa_oaep_sha1` build with no capability.
 
