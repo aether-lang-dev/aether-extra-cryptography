@@ -47,7 +47,7 @@ The path carries the status: an algorithm found weaker later moves into
 
 Every module compiles as an `--emit=lib` library with no capability granted
 (no `extern`, no `fs`/`net`/`os`), so a build that compiles modules as
-libraries, as aeb's does, grants nothing to use one. It needs Aether 0.985.0
+libraries, as aeb's does, grants nothing to use one. It needs Aether 0.1003.0
 or later, the release it is built and tested on. (Before 0.967.0,
 `rsa_oaep_sha1` needed `fs`: std's `rsa` imports `std.cryptography`, which
 imported `std.fs`.)

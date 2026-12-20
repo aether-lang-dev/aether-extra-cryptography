@@ -51,7 +51,7 @@ release, and update the README's statement of the minimum with it. The weekly
 canary job builds Aether's `main`, so a std change that breaks this package
 shows before a release ships it.
 
-Today the floor is v0.985.0. History: 0.965.0 carried the split itself (#3976), and 0.967.0 is
+Today the floor is v0.1003.0. History: 0.965.0 carried the split itself (#3976), and 0.967.0 is
 the first where `std.cryptography` no longer imports `std.fs` (#3979), which is
 what lets `rsa_oaep_sha1` build with no capability.
 
